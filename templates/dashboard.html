@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LED Display System — Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    :root{ --led:#ff3333; --led-off:#1a0000; --dark:#0d0d0d; }
+    body{ background:#1a1a2e; font-family:'Segoe UI',sans-serif; color:#fff; }
+
+    /* ── SIDEBAR ── */
+    .sidebar{ width:220px; min-height:100vh; position:fixed;
+      background:linear-gradient(180deg,#0d0d0d,#1a1a1a); padding-top:20px; z-index:100; }
+    .sidebar .brand{ color:#ff4444; font-size:1.1rem; font-weight:700;
+      padding:10px 18px 18px; border-bottom:1px solid #333; letter-spacing:2px; }
+    .sidebar .nav-link{ color:#aaa; padding:9px 18px;
+      border-radius:0 20px 20px 0; margin:1px 8px 1px 0; font-size:.9rem; }
+    .sidebar .nav-link:hover,.sidebar .nav-link.active{ background:#ff444420; color:#ff4444; }
+    .sidebar .nav-link i{ width:20px; }
+
+    /* ── MAIN ── */
+    .main{ margin-left:220px; padding:20px; }
+
+    /* ── CARD ── */
+    .led-card{ background:#111; border:1px solid #333; border-radius:16px;
+      padding:20px; margin-bottom:18px; }
+
+    /* ══ 8×8 LED MATRIX ══ */
+    .matrix-container{
+      display:inline-block; background:#0a0a0a; border-radius:12px;
+      padding:16px; border:2px solid #333;
+      box-shadow:0 0 30px #ff000040, 0 0 60px #ff000010;
+    }
+    .matrix-grid{
+      display:grid; grid-template-columns:repeat(8,1fr); gap:4px;
+    }
+    .led-dot{
+      width:28px; height:28px; border-radius:50%;
+      background:var(--led-off);
+      box-shadow:inset 0 0 4px #000;
+      transition:all .08s ease;
+    }
+    .led-dot.on{
+      background:var(--led);
+      box-shadow:0 0 6px var(--led), 0 0 12px var(--led), 0 0 20px var(--led);
+    }
+
+    /* ══ 7-SEGMENT DISPLAY ══ */
+    .seg-display{
+      background:#080808; border-radius:10px; padding:16px 20px;
+      display:inline-flex; gap:10px; align-items:center;
+      border:2px solid #222;
+      box-shadow:0 0 20px #ff220030;
+    }
+    .seg-digit{ position:relative; width:40px; height:68px; }
+    /* Segments: a,b,c,d,e,f,g */
+    .seg{ position:absolute; background:#1a0000; transition:background .15s; border-radius:3px; }
+    .seg.on{ background:var(--led); box-shadow:0 0 8px var(--led); }
+    /* Horizontal segs */
+    .seg-a{ top:0;    left:4px; width:32px; height:5px; }
+    .seg-d{ bottom:0; left:4px; width:32px; height:5px; }
+    .seg-g{ top:31px; left:4px; width:32px; height:5px; }
+    /* Vertical segs */
+    .seg-b{ top:3px;  right:0; width:5px; height:29px; }
+    .seg-c{ bottom:3px; right:0; width:5px; height:29px; }
+    .seg-e{ bottom:3px; left:0; width:5px; height:29px; }
+    .seg-f{ top:3px;  left:0; width:5px; height:29px; }
+    /* Colon */
+    .seg-colon{ display:flex; flex-direction:column; justify-content:center;
+      gap:10px; padding-bottom:5px; }
+    .seg-dot{ width:5px; height:5px; border-radius:50%; background:#1a0000; }
+    .seg-dot.on{ background:var(--led); box-shadow:0 0 6px var(--led); }
+
+    /* ── SCROLLING TEXT ── */
+    .scroll-display{
+      background:#080808; border-radius:10px; padding:12px 20px;
+      overflow:hidden; white-space:nowrap; border:2px solid #222;
+      box-shadow:0 0 20px #ff220030;
+    }
+    .scroll-text{
+      display:inline-block; font-family:'Courier New',monospace;
+      font-size:1.8rem; font-weight:700; letter-spacing:6px;
+      color:var(--led); text-shadow:0 0 10px var(--led);
+      animation:scrollLeft 8s linear infinite;
+    }
+    @keyframes scrollLeft{
+      from{ transform:translateX(100%); }
+      to  { transform:translateX(-100%); }
+    }
+
+    /* ── CONTROLS ── */
+    .control-panel{ background:#0d0d0d; border:1px solid #2a2a2a; border-radius:12px; padding:18px; }
+    .form-control,.form-select{
+      background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:8px;
+    }
+    .form-control:focus,.form-select:focus{
+      background:#222; border-color:#ff4444; color:#fff; box-shadow:0 0 0 .2rem #ff444430;
+    }
+    .btn-led{ background:#ff4444; border:none; color:white; border-radius:8px;
+      font-weight:600; letter-spacing:1px; transition:.2s; }
+    .btn-led:hover{ background:#ff2222; color:white; box-shadow:0 0 15px #ff444460; }
+    .btn-preset{ background:#1a1a1a; border:1px solid #333; color:#aaa;
+      border-radius:8px; font-size:.8rem; transition:.2s; }
+    .btn-preset:hover{ background:#ff444415; border-color:#ff4444; color:#ff4444; }
+
+    /* ── STAT CARDS ── */
+    .stat-mini{ background:#0d0d0d; border:1px solid #222; border-radius:10px; padding:14px; }
+
+    /* ── POWER BUTTON ── */
+    .power-btn{ width:60px; height:60px; border-radius:50%; border:3px solid;
+      font-size:1.4rem; transition:.3s; cursor:pointer; }
+    .power-btn.on { border-color:#ff4444; color:#ff4444; background:#ff444415; }
+    .power-btn.off{ border-color:#444;    color:#444;    background:#111; }
+
+    /* ── ANIMATION PREVIEW ── */
+    .anim-dot{ width:8px; height:8px; border-radius:50%; background:#1a0000; display:inline-block; margin:1px; }
+
+    /* Blink animation */
+    .blink-anim{ animation:blink 0.5s infinite; }
+    @keyframes blink{ 0%,100%{opacity:1} 50%{opacity:0} }
+  </style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<div class="sidebar">
+  <div class="brand"><i class="fas fa-th me-2"></i>LED MATRIX</div>
+  <nav class="nav flex-column mt-2">
+    <a class="nav-link active" href="#display"><i class="fas fa-desktop me-2"></i>Display</a>
+    <a class="nav-link" href="#matrix"><i class="fas fa-th me-2"></i>LED Matrix</a>
+    <a class="nav-link" href="#segments"><i class="fas fa-hashtag me-2"></i>7-Segment</a>
+    <a class="nav-link" href="#sensors"><i class="fas fa-microchip me-2"></i>Sensor Data</a>
+    <a class="nav-link" href="#history"><i class="fas fa-history me-2"></i>History</a>
+    <hr style="border-color:#333; margin:8px 16px;">
+    <div class="px-3 text-muted" style="font-size:.75rem;">Arduino / Raspberry Pi<br>HT16K33 Simulation</div>
+  </nav>
+  <div class="position-absolute bottom-0 w-100 p-3 text-center">
+    <div style="font-size:.7rem; color:#555;">ESP8266 / Adafruit HT16K33</div>
+    <div class="mt-1" style="color:#ff4444; font-size:.75rem;">
+      <span id="blink-live" class="blink-anim">●</span> LIVE
+    </div>
+  </div>
+</div>
+
+<!-- Main Content -->
+<div class="main">
+
+  <!-- Topbar -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h4 class="fw-bold mb-0" style="color:#ff4444; letter-spacing:2px;">
+        <i class="fas fa-broadcast-tower me-2"></i>LED DISPLAY CONTROL
+      </h4>
+      <small class="text-muted">Programmable LED Matrix — Arduino/Raspberry Pi Simulation</small>
+    </div>
+    <div class="d-flex align-items-center gap-3">
+      <span id="clock-badge" class="badge px-3 py-2" style="background:#111; border:1px solid #333; font-family:monospace; font-size:1rem; color:#ff4444; letter-spacing:3px;">00:00:00</span>
+      <button class="power-btn on" id="power-btn" onclick="togglePower()">
+        <i class="fas fa-power-off"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ══ MAIN DISPLAY AREA ══ -->
+  <div id="display" class="led-card mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h6 class="fw-bold mb-0" style="color:#ff4444;"><i class="fas fa-tv me-2"></i>LIVE DISPLAY OUTPUT</h6>
+      <div>
+        <span class="badge me-2" style="background:#ff444420; color:#ff4444;" id="mode-badge">SCROLL</span>
+        <span class="badge" style="background:#222; color:#aaa;" id="brightness-badge">80%</span>
+      </div>
+    </div>
+
+    <!-- Scrolling text display (main) -->
+    <div class="scroll-display mb-3" id="scroll-display">
+      <span class="scroll-text" id="scroll-text">HELLO WORLD</span>
+    </div>
+
+    <!-- Message input quick bar -->
+    <div class="d-flex gap-2">
+      <input type="text" id="quick-msg" class="form-control" placeholder="Type your message here and press Enter..."
+             onkeydown="if(event.key==='Enter') sendMessage()">
+      <button class="btn btn-led px-4" onclick="sendMessage()">
+        <i class="fas fa-paper-plane me-1"></i>SEND
+      </button>
+      <button class="btn btn-outline-danger" onclick="clearDisplay()" title="Clear">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <!-- LEFT: Matrix + Segments -->
+    <div class="col-md-7">
+
+      <!-- 8×8 LED Matrix -->
+      <div id="matrix" class="led-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h6 class="fw-bold mb-0" style="color:#ff4444;"><i class="fas fa-th me-2"></i>8×8 LED MATRIX</h6>
+          <small class="text-muted">Showing first character of message</small>
+        </div>
+        <div class="text-center mb-3">
+          <div class="matrix-container">
+            <div class="matrix-grid" id="matrix-grid">
+              <!-- 64 LEDs generated by JS -->
+            </div>
+          </div>
+        </div>
+        <div class="text-center">
+          <small class="text-muted">Matrix updates automatically with message • Click any LED to toggle</small>
+        </div>
+      </div>
+
+      <!-- 7-Segment Display -->
+      <div id="segments" class="led-card mt-3">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h6 class="fw-bold mb-0" style="color:#ff4444;">
+            <i class="fas fa-hashtag me-2"></i>4-DIGIT 7-SEGMENT DISPLAY
+          </h6>
+          <small class="text-muted">Adafruit HT16K33 Seg7x4</small>
+        </div>
+        <div class="text-center mb-3">
+          <div class="seg-display" id="seg-display">
+            <!-- 4 digits + colons, built by JS -->
+          </div>
+        </div>
+        <div class="text-center">
+          <small class="text-muted">Displays first 4 characters of message</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Controls + Sensors -->
+    <div class="col-md-5">
+
+      <!-- Controls -->
+      <div class="led-card">
+        <h6 class="fw-bold mb-3" style="color:#ff4444;"><i class="fas fa-sliders-h me-2"></i>CONTROLS</h6>
+
+        <!-- Mode -->
+        <div class="mb-3">
+          <label class="form-label small text-muted">DISPLAY MODE</label>
+          <select class="form-select" id="mode-select" onchange="updateSettings()">
+            <option value="scroll">📜 Scrolling Text</option>
+            <option value="static">📌 Static Text</option>
+            <option value="clock">🕐 Clock Mode</option>
+            <option value="sensor">🌡️ Sensor Data</option>
+            <option value="animation">✨ Animation</option>
+          </select>
+        </div>
+
+        <!-- Color -->
+        <div class="mb-3">
+          <label class="form-label small text-muted">LED COLOR</label>
+          <div class="d-flex gap-2">
+            <input type="color" id="led-color" class="form-control form-control-color"
+                   value="#ff4444" onchange="updateSettings()" style="width:60px;">
+            <div class="d-flex gap-1 flex-wrap">
+              <button class="btn btn-sm" style="background:#ff4444;width:28px;height:28px;border-radius:4px;"
+                      onclick="setColor('#ff4444')"></button>
+              <button class="btn btn-sm" style="background:#44ff44;width:28px;height:28px;border-radius:4px;"
+                      onclick="setColor('#44ff44')"></button>
+              <button class="btn btn-sm" style="background:#4444ff;width:28px;height:28px;border-radius:4px;"
+                      onclick="setColor('#4444ff')"></button>
+              <button class="btn btn-sm" style="background:#ffff44;width:28px;height:28px;border-radius:4px;"
+                      onclick="setColor('#ffff44')"></button>
+              <button class="btn btn-sm" style="background:#ff44ff;width:28px;height:28px;border-radius:4px;"
+                      onclick="setColor('#ff44ff')"></button>
+              <button class="btn btn-sm" style="background:#44ffff;width:28px;height:28px;border-radius:4px;"
+                      onclick="setColor('#44ffff')"></button>
+              <button class="btn btn-sm" style="background:#ffffff;width:28px;height:28px;border-radius:4px;"
+                      onclick="setColor('#ffffff')"></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Brightness -->
+        <div class="mb-3">
+          <label class="form-label small text-muted">BRIGHTNESS: <span id="bright-label">80</span>%</label>
+          <input type="range" class="form-range" id="brightness" min="10" max="100" value="80"
+                 oninput="document.getElementById('bright-label').textContent=this.value; updateSettings()">
+        </div>
+
+        <!-- Scroll Speed -->
+        <div class="mb-3">
+          <label class="form-label small text-muted">SCROLL SPEED</label>
+          <div class="d-flex gap-2">
+            <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="setSpeed(120)">Slow</button>
+            <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="setSpeed(80)">Normal</button>
+            <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="setSpeed(40)">Fast</button>
+            <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="setSpeed(20)">Turbo</button>
+          </div>
+        </div>
+
+        <!-- Blink -->
+        <div class="mb-3 d-flex justify-content-between align-items-center">
+          <label class="form-label small text-muted mb-0">BLINK MODE</label>
+          <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" id="blink-toggle" onchange="updateSettings()">
+          </div>
+        </div>
+
+        <!-- Presets -->
+        <div>
+          <label class="form-label small text-muted">QUICK PRESETS</label>
+          <div class="d-flex flex-wrap gap-1">
+            <button class="btn btn-preset btn-sm" onclick="sendPreset('welcome')">Welcome</button>
+            <button class="btn btn-preset btn-sm" onclick="sendPreset('open')">OPEN</button>
+            <button class="btn btn-preset btn-sm" onclick="sendPreset('closed')">CLOSED</button>
+            <button class="btn btn-preset btn-sm" onclick="sendPreset('sale')">Sale</button>
+            <button class="btn btn-preset btn-sm" onclick="sendPreset('time')">Clock</button>
+            <button class="btn btn-preset btn-sm" onclick="sendPreset('temp')">Temp</button>
+            <button class="btn btn-preset btn-sm" onclick="sendPreset('happy')">Happy NY</button>
+            <button class="btn btn-preset btn-sm" onclick="sendPreset('fire')">Fire Exit</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sensor Data Display -->
+      <div id="sensors" class="led-card mt-3">
+        <h6 class="fw-bold mb-3" style="color:#ff4444;"><i class="fas fa-microchip me-2"></i>SENSOR DATA</h6>
+        <div class="row g-2">
+          <div class="col-6">
+            <div class="stat-mini text-center">
+              <div style="color:#ff6666; font-size:1.4rem; font-weight:700; font-family:monospace;" id="s-temp">--°C</div>
+              <div style="color:#666; font-size:.75rem;">TEMPERATURE</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="stat-mini text-center">
+              <div style="color:#66aaff; font-size:1.4rem; font-weight:700; font-family:monospace;" id="s-humid">--%</div>
+              <div style="color:#666; font-size:.75rem;">HUMIDITY</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="stat-mini text-center">
+              <div style="color:#66ff66; font-size:1.4rem; font-weight:700; font-family:monospace;" id="s-press">-- hPa</div>
+              <div style="color:#666; font-size:.75rem;">PRESSURE</div>
+            </div>
+          </div>
+          <div class="col-6">
+            <div class="stat-mini text-center">
+              <div style="color:#ffdd44; font-size:1.4rem; font-weight:700; font-family:monospace;" id="s-light">--</div>
+              <div style="color:#666; font-size:.75rem;">LIGHT (lux)</div>
+            </div>
+          </div>
+        </div>
+        <div class="mt-2">
+          <button class="btn btn-sm w-100 mt-1" style="background:#ff444415; color:#ff4444; border:1px solid #ff444430;"
+                  onclick="displaySensor('temperature')">
+            <i class="fas fa-broadcast-tower me-1"></i>Show Temp on Display
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div id="history" class="led-card mt-3">
+    <h6 class="fw-bold mb-3" style="color:#ff4444;"><i class="fas fa-history me-2"></i>MESSAGE HISTORY</h6>
+    <div id="history-list" class="d-flex flex-wrap gap-2">
+      <span class="text-muted small">No messages yet...</span>
+    </div>
+  </div>
+
+  <!-- Hardware Reference -->
+  <div class="led-card mt-3">
+    <h6 class="fw-bold mb-3" style="color:#888;"><i class="fas fa-code me-2"></i>ORIGINAL HARDWARE CODE REFERENCE</h6>
+    <pre style="background:#080808; border:1px solid #222; border-radius:8px; padding:16px; color:#aaa; font-size:.8rem; overflow-x:auto;"># counter.py — Adafruit HT16K33 on Raspberry Pi
+import board
+from adafruit_ht16k33.segments import Seg7x4
+
+i2c     = board.I2C()
+display = Seg7x4(i2c)
+display.brightness = 0.5
+
+display.fill(1)    # all LEDs on (test)
+display.fill(0)    # all LEDs off
+
+display.print("HELO")       # print text (4 chars max)
+display.colon = True        # show colon (:)
+display.print("12:30")      # print time with colon</pre>
+  </div>
+
+</div><!-- end main -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ════════════════════════════════════════════
+//  LED MATRIX — 5×7 FONT for A-Z, 0-9
+// ════════════════════════════════════════════
+const MATRIX_FONT = {
+  'A':[[0,1,1,1,0],[1,0,0,0,1],[1,1,1,1,1],[1,0,0,0,1],[1,0,0,0,1],[0,0,0,0,0],[0,0,0,0,0]],
+  'B':[[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  'C':[[0,1,1,1,1],[1,0,0,0,0],[1,0,0,0,0],[1,0,0,0,0],[0,1,1,1,1],[0,0,0,0,0],[0,0,0,0,0]],
+  'D':[[1,1,1,1,0],[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[1,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  'E':[[1,1,1,1,1],[1,0,0,0,0],[1,1,1,0,0],[1,0,0,0,0],[1,1,1,1,1],[0,0,0,0,0],[0,0,0,0,0]],
+  'F':[[1,1,1,1,1],[1,0,0,0,0],[1,1,1,0,0],[1,0,0,0,0],[1,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]],
+  'G':[[0,1,1,1,1],[1,0,0,0,0],[1,0,1,1,1],[1,0,0,0,1],[0,1,1,1,1],[0,0,0,0,0],[0,0,0,0,0]],
+  'H':[[1,0,0,0,1],[1,0,0,0,1],[1,1,1,1,1],[1,0,0,0,1],[1,0,0,0,1],[0,0,0,0,0],[0,0,0,0,0]],
+  'I':[[0,1,1,1,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  'L':[[1,0,0,0,0],[1,0,0,0,0],[1,0,0,0,0],[1,0,0,0,0],[1,1,1,1,1],[0,0,0,0,0],[0,0,0,0,0]],
+  'O':[[0,1,1,1,0],[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[0,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  'R':[[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0],[1,0,1,0,0],[1,0,0,1,1],[0,0,0,0,0],[0,0,0,0,0]],
+  'S':[[0,1,1,1,1],[1,0,0,0,0],[0,1,1,1,0],[0,0,0,0,1],[1,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  'T':[[1,1,1,1,1],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,0,0,0],[0,0,0,0,0]],
+  'W':[[1,0,0,0,1],[1,0,0,0,1],[1,0,1,0,1],[1,1,0,1,1],[1,0,0,0,1],[0,0,0,0,0],[0,0,0,0,0]],
+  'X':[[1,0,0,0,1],[0,1,0,1,0],[0,0,1,0,0],[0,1,0,1,0],[1,0,0,0,1],[0,0,0,0,0],[0,0,0,0,0]],
+  'Y':[[1,0,0,0,1],[0,1,0,1,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,0,0,0],[0,0,0,0,0]],
+  '0':[[0,1,1,1,0],[1,0,0,1,1],[1,0,1,0,1],[1,1,0,0,1],[0,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  '1':[[0,0,1,0,0],[0,1,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  '2':[[0,1,1,1,0],[1,0,0,0,1],[0,0,1,1,0],[0,1,0,0,0],[1,1,1,1,1],[0,0,0,0,0],[0,0,0,0,0]],
+  '3':[[1,1,1,1,0],[0,0,0,0,1],[0,1,1,1,0],[0,0,0,0,1],[1,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  '4':[[1,0,0,1,0],[1,0,0,1,0],[1,1,1,1,1],[0,0,0,1,0],[0,0,0,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  '5':[[1,1,1,1,1],[1,0,0,0,0],[1,1,1,1,0],[0,0,0,0,1],[1,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  '6':[[0,1,1,1,0],[1,0,0,0,0],[1,1,1,1,0],[1,0,0,0,1],[0,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  '7':[[1,1,1,1,1],[0,0,0,0,1],[0,0,0,1,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,0,0,0],[0,0,0,0,0]],
+  '8':[[0,1,1,1,0],[1,0,0,0,1],[0,1,1,1,0],[1,0,0,0,1],[0,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  '9':[[0,1,1,1,0],[1,0,0,0,1],[0,1,1,1,1],[0,0,0,0,1],[0,1,1,1,0],[0,0,0,0,0],[0,0,0,0,0]],
+  ' ':[[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]],
+};
+
+// ── State ──
+let ledColor   = '#ff4444';
+let isOn       = true;
+let matrixData = Array(8).fill(null).map(()=>Array(8).fill(0));
+let scrollPos  = 0;
+let msgChars   = [];
+let scrollTimer= null;
+let blinkOn    = true;
+let blinkTimer = null;
+
+// ── Build 8×8 matrix grid ──
+function buildMatrixGrid() {
+  const grid = document.getElementById('matrix-grid');
+  grid.innerHTML = '';
+  for(let r=0; r<8; r++) {
+    for(let c=0; c<8; c++) {
+      const dot = document.createElement('div');
+      dot.className = 'led-dot';
+      dot.id = `led-${r}-${c}`;
+      dot.onclick = () => toggleLed(r, c);
+      grid.appendChild(dot);
+    }
+  }
+}
+
+// ── Build 7-segment display ──
+function buildSegDisplay() {
+  const seg = document.getElementById('seg-display');
+  seg.innerHTML = '';
+  for(let i=0; i<4; i++) {
+    const digit = document.createElement('div');
+    digit.className = 'seg-digit';
+    digit.id = `seg-digit-${i}`;
+    digit.innerHTML = `
+      <div class="seg seg-a" id="seg-${i}-a"></div>
+      <div class="seg seg-b" id="seg-${i}-b"></div>
+      <div class="seg seg-c" id="seg-${i}-c"></div>
+      <div class="seg seg-d" id="seg-${i}-d"></div>
+      <div class="seg seg-e" id="seg-${i}-e"></div>
+      <div class="seg seg-f" id="seg-${i}-f"></div>
+      <div class="seg seg-g" id="seg-${i}-g"></div>
+    `;
+    seg.appendChild(digit);
+    // Add colon between digits 1 and 2
+    if(i === 1) {
+      const col = document.createElement('div');
+      col.className = 'seg-colon';
+      col.innerHTML = `<div class="seg-dot" id="colon-top"></div><div class="seg-dot" id="colon-bot"></div>`;
+      seg.appendChild(col);
+    }
+  }
+}
+
+// ── Update 7-segment display ──
+function updateSegDisplay(chars) {
+  const segs = ['a','b','c','d','e','f','g'];
+  chars.forEach((data, i) => {
+    if(i >= 4) return;
+    segs.forEach((s, si) => {
+      const el = document.getElementById(`seg-${i}-${s}`);
+      if(el) {
+        el.className = `seg seg-${s}${(data[si] && isOn) ? ' on' : ''}`;
+        if(data[si] && isOn) el.style.background = ledColor;
+        else el.style.background = '';
+      }
+    });
+  });
+}
+
+// ── Update 8×8 matrix from char ──
+function updateMatrix(ch) {
+  const font = MATRIX_FONT[ch.toUpperCase()] || MATRIX_FONT[' '];
+  const matrix = Array(8).fill(null).map(()=>Array(8).fill(0));
+  // Center the 5×7 char in 8×8
+  font.forEach((row, r) => {
+    row.forEach((bit, c) => {
+      if(r < 8 && c+1 < 8) matrix[r][c+1] = bit;
+    });
+  });
+  matrix.forEach((row, r) => {
+    row.forEach((bit, c) => {
+      const el = document.getElementById(`led-${r}-${c}`);
+      if(el) {
+        if(bit && isOn) {
+          el.classList.add('on');
+          el.style.background = ledColor;
+          el.style.boxShadow  = `0 0 6px ${ledColor}, 0 0 12px ${ledColor}`;
+        } else {
+          el.classList.remove('on');
+          el.style.background = '';
+          el.style.boxShadow  = '';
+        }
+      }
+    });
+  });
+}
+
+// ── Toggle individual LED ──
+function toggleLed(r, c) {
+  const el = document.getElementById(`led-${r}-${c}`);
+  if(el.classList.contains('on')) {
+    el.classList.remove('on');
+    el.style.background = '';
+    el.style.boxShadow = '';
+  } else {
+    el.classList.add('on');
+    el.style.background = ledColor;
+    el.style.boxShadow = `0 0 6px ${ledColor}, 0 0 12px ${ledColor}`;
+  }
+}
+
+// ── Set LED color ──
+function setColor(color) {
+  ledColor = color;
+  document.getElementById('led-color').value = color;
+  document.documentElement.style.setProperty('--led', color);
+  // Update all ON leds
+  document.querySelectorAll('.led-dot.on').forEach(el => {
+    el.style.background = color;
+    el.style.boxShadow = `0 0 6px ${color}, 0 0 12px ${color}, 0 0 20px ${color}`;
+  });
+  document.querySelectorAll('.seg.on').forEach(el => { el.style.background = color; });
+  updateSettings();
+}
+
+// ── Scroll animation ──
+function startScroll(msg) {
+  const el = document.getElementById('scroll-text');
+  el.textContent = msg;
+  const speed = parseInt(document.getElementById('brightness').value);
+  el.style.animation = 'none';
+  el.offsetHeight; // reflow
+  const duration = Math.max(4, msg.length * 0.25);
+  el.style.animation = `scrollLeft ${duration}s linear infinite`;
+}
+
+// ── Matrix char ticker ──
+let charIdx = 0;
+function tickMatrix(msg) {
+  if(!msg || msg.length === 0) return;
+  updateMatrix(msg[charIdx % msg.length]);
+  charIdx++;
+}
+
+// ── Fetch data from server ──
+async function fetchData() {
+  try {
+    const res  = await fetch('/api/state');
+    const data = await res.json();
+    updateUI(data);
+  } catch(e) { console.error(e); }
+}
+
+function updateUI(data) {
+  if(!isOn) return;
+  // Update scroll display
+  const mode = data.mode;
+  let displayMsg = data.message;
+
+  if(mode === 'clock') displayMsg = data.clock_str;
+  else if(mode === 'sensor') displayMsg = `TEMP ${data.sensor_data.temperature}C  HUM ${data.sensor_data.humidity}%`;
+
+  startScroll(displayMsg || 'NO MSG');
+
+  // Update 7-segment
+  if(data.seg_chars) updateSegDisplay(data.seg_chars);
+
+  // Sensor values
+  document.getElementById('s-temp').textContent  = data.sensor_data.temperature + '°C';
+  document.getElementById('s-humid').textContent = data.sensor_data.humidity + '%';
+  document.getElementById('s-press').textContent = data.sensor_data.pressure + ' hPa';
+  document.getElementById('s-light').textContent = data.sensor_data.light;
+
+  // Mode badge
+  document.getElementById('mode-badge').textContent = mode.toUpperCase();
+  document.getElementById('mode-select').value = mode;
+
+  // Brightness
+  const b = Math.round(data.brightness * 100);
+  document.getElementById('brightness').value = b;
+  document.getElementById('bright-label').textContent = b;
+  document.getElementById('brightness-badge').textContent = b + '%';
+
+  // History
+  if(data.history && data.history.length > 0) {
+    const hEl = document.getElementById('history-list');
+    hEl.innerHTML = data.history.map(h =>
+      `<span class="badge px-2 py-1" style="background:#1a0000; border:1px solid #ff444440; color:#ff8888; cursor:pointer; font-size:.8rem;"
+             onclick="document.getElementById('quick-msg').value='${h.text}'">${h.text}
+        <span style="color:#555; font-size:.7rem; margin-left:5px;">${h.time}</span>
+      </span>`
+    ).join('');
+  }
+}
+
+// ── Controls ──
+async function sendMessage() {
+  const msg = document.getElementById('quick-msg').value.trim().toUpperCase();
+  if(!msg) return;
+  await fetch('/api/message', { method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({message: msg}) });
+  document.getElementById('quick-msg').value = '';
+  fetchData();
+}
+
+async function updateSettings() {
+  const brightness = parseInt(document.getElementById('brightness').value) / 100;
+  const mode       = document.getElementById('mode-select').value;
+  const color      = document.getElementById('led-color').value;
+  const blink      = document.getElementById('blink-toggle').checked;
+  setColor(color);
+  await fetch('/api/settings', { method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({brightness, mode, color, blink}) });
+}
+
+async function sendPreset(name) {
+  const r = await fetch('/api/preset', { method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({name}) });
+  fetchData();
+}
+
+async function clearDisplay() {
+  await fetch('/api/clear', {method:'POST'});
+  document.getElementById('scroll-text').textContent = '';
+  fetchData();
+}
+
+async function togglePower() {
+  const r = await fetch('/api/power', {method:'POST'});
+  const d = await r.json();
+  isOn = d.is_on;
+  const btn = document.getElementById('power-btn');
+  if(isOn) {
+    btn.className = 'power-btn on';
+    document.querySelectorAll('.led-dot').forEach(e=>{ e.style.background=''; e.classList.remove('on'); });
+  } else {
+    btn.className = 'power-btn off';
+    document.querySelectorAll('.led-dot.on').forEach(e=>{ e.style.background='var(--led-off)'; });
+    document.querySelectorAll('.seg.on').forEach(e=>{ e.style.background=''; e.classList.remove('on'); });
+    document.getElementById('scroll-text').textContent = '';
+  }
+}
+
+function setSpeed(val) {
+  fetch('/api/settings', {method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({speed: val})});
+  const dur = val === 120 ? 12 : val === 80 ? 8 : val === 40 ? 4 : 2;
+  document.getElementById('scroll-text').style.animationDuration = dur + 's';
+}
+
+function displaySensor(type) {
+  const tempEl = document.getElementById('s-temp').textContent;
+  sendMessageText('TEMP ' + tempEl + ' HUM ' + document.getElementById('s-humid').textContent);
+}
+
+async function sendMessageText(msg) {
+  await fetch('/api/message', { method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({message: msg}) });
+  fetchData();
+}
+
+// ── Clock badge ──
+function tickClock() {
+  document.getElementById('clock-badge').textContent = new Date().toLocaleTimeString();
+}
+
+// ── Matrix char ticker ──
+let matrixMsg = 'HELLO WORLD';
+setInterval(() => { tickMatrix(matrixMsg); }, 800);
+
+// ── Init ──
+buildMatrixGrid();
+buildSegDisplay();
+tickClock();
+setInterval(tickClock, 1000);
+fetchData();
+setInterval(fetchData, 2000);
+</script>
+</body>
+</html>
